@@ -213,7 +213,7 @@ def modal_editar_usuario(usuario_doc, permisos, sesion, roles_disponibles, permi
         if not _c_vencido:
             _estado = "🟢 Activo"
         elif not _c_fin:
-            _estado = "🟡 Abierto temporalmente (2 meses)"
+            _estado = "🟡 Abierto temporalmente (6 meses)"
         else:
             _estado = "🔴 Finalizado"
         with st.expander(f"{_c_num} — {_estado}"):

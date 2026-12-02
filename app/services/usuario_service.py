@@ -42,7 +42,7 @@ _AFILIACIONES_REQUERIDAS = [
 
 # Días de gracia tras la fecha de fin del contrato (o su prórroga) durante los
 # cuales el contratista sigue pudiendo descargar/generar formatos.
-DIAS_GRACIA_DESCARGA_FORMATOS = 60
+DIAS_GRACIA_DESCARGA_FORMATOS = 180  # 6 meses
 
 MSG_NUMERO_CONTRATO_INVALIDO = "Número de contrato (debe ser estrictamente numérico, ej: 3123123)"
 
