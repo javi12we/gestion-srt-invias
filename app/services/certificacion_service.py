@@ -1167,7 +1167,7 @@ class CertificacionService:
 
     # Días de gracia tras la fecha de fin del contrato (o su prórroga) durante los
     # cuales sigue considerándose "vigente" para efectos de generar/descargar formatos.
-    DIAS_GRACIA_CONTRATO_VIGENTE = 60
+    DIAS_GRACIA_CONTRATO_VIGENTE = 180  # 6 meses
 
     @classmethod
     def _contrato_vigente(cls, contratos: list) -> dict:
