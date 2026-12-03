@@ -22,7 +22,7 @@ from app.services.correspondencia_service import CorrespondenciaService
 PERMISO_CARGUE_MASIVO = "correspondencia.cargue_masivo"
 
 COLUMNAS = ["Radicado", "Fecha respuesta", "Estado", "Comentario"]
-MAX_FILAS = 1000
+MAX_FILAS = 20000
 ESTADOS_ABIERTOS = {"pendiente", "en_tramite", "en_revision"}
 PREFIJO_COMENTARIO = "[Cargue masivo]"
 
@@ -71,8 +71,8 @@ def _texto(valor) -> str:
 def clasificar_estado(texto: str):
     """Interpreta la celda Estado.
 
-    Retorna (accion, valor, mensaje). Lanza ErrorFormatoCargue si la celda
-    trae más de un código (se rechaza todo el archivo).
+    Retorna (accion, valor, mensaje). Si la celda trae más de un código,
+    el renglón se omite (no se tiene en cuenta).
     """
     t = _texto(texto)
     if not t:
@@ -87,7 +87,7 @@ def clasificar_estado(texto: str):
 
     codigos = [c for c in _SEP_ESTADO.split(t) if c]
     if len(codigos) > 1:
-        raise ErrorFormatoCargue("trae más de un código en la celda Estado")
+        return ACCION_OMITIR, None, "Más de un estado en la celda Estado: no se tiene en cuenta"
     codigo = codigos[0].upper()
     if not _PATRON_CODIGO.match(codigo) or not any(ch.isdigit() for ch in codigo):
         return (
@@ -150,17 +150,13 @@ class CargueMasivoCorrespondenciaService:
             raise ErrorFormatoCargue(f"El archivo tiene {len(df)} filas; el máximo por cargue es {MAX_FILAS}.")
 
         filas: List[Dict] = []
-        multiples: List[str] = []
         for idx, fila in df.iterrows():
             n_fila = int(idx) + 2  # fila real en el archivo (encabezado = 1)
             radicado_crudo = _texto(fila["Radicado"])
-            try:
-                if len([c for c in _SEP_RADICADO.split(radicado_crudo) if c.strip()]) > 1:
-                    raise ErrorFormatoCargue("trae más de un radicado en la celda Radicado")
+            if len([c for c in _SEP_RADICADO.split(radicado_crudo) if c.strip()]) > 1:
+                accion, valor, mensaje = ACCION_OMITIR, None, "Más de un radicado en la celda Radicado: no se tiene en cuenta"
+            else:
                 accion, valor, mensaje = clasificar_estado(fila["Estado"])
-            except ErrorFormatoCargue as e:
-                multiples.append(f"fila {n_fila}: {e}")
-                continue
             filas.append({
                 "fila": n_fila,
                 "radicado": radicado_crudo,
@@ -170,11 +166,6 @@ class CargueMasivoCorrespondenciaService:
                 "mensaje": mensaje,
                 "comentario": _texto(fila["Comentario"]),
             })
-        if multiples:
-            detalle = "; ".join(multiples[:10]) + ("…" if len(multiples) > 10 else "")
-            raise ErrorFormatoCargue(
-                "Archivo rechazado: cada celda debe tener un solo código. Corrija y vuelva a subirlo. " + detalle
-            )
         return filas
 
     @staticmethod
@@ -270,7 +261,7 @@ class CargueMasivoCorrespondenciaService:
                     try:
                         fecha = _parsear_fecha(f["fecha_raw"]) or hoy_bogota
                     except ValueError as e:
-                        error(f, str(e))
+                        omitido(f, f"{e}: no se tiene en cuenta")
                         continue
                     if fecha > hoy_bogota:
                         error(f, "La fecha de respuesta no puede ser futura")
@@ -349,9 +340,9 @@ class CargueMasivoCorrespondenciaService:
             ("   • Traslado / Traslado competencia / Traslado por competencia → queda TRASLADADO POR COMPETENCIA.", envuelto),
             ("   • Borrador (o vacío) → el renglón se omite y no se actualiza nada.", envuelto),
             ("5. Comentario: texto libre. Se guarda en el historial del radicado. Si va vacío se usa uno por defecto.", envuelto),
-            ("6. Una celda NUNCA puede traer dos códigos (separados por Enter, espacio, coma o punto y coma). Si ocurre, se rechaza el archivo completo hasta que se corrija.", envuelto),
+            ("6. Una celda no debe traer dos códigos (radicados o estados separados por Enter, espacio, coma o punto y coma), ni fechas mal escritas o repetidas. Esos renglones NO se tienen en cuenta y se informan como omitidos; el resto del archivo se procesa.", envuelto),
             ("7. Si faltan columnas, sobran columnas o los encabezados no coinciden, se rechaza el archivo completo.", envuelto),
-            ("8. Máximo 1.000 filas por cargue. Se aceptan .xlsx, .csv y .txt.", envuelto),
+            ("8. Máximo 20.000 filas por cargue. Se aceptan .xlsx, .csv y .txt.", envuelto),
             ("9. Cada actualización queda registrada en la trazabilidad del radicado con su nombre y la fecha y hora del cargue.", envuelto),
         ]
         for r, (txt, fmt) in enumerate(lineas):
